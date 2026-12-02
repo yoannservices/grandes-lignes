@@ -8,6 +8,37 @@ TS.Setup = (function () {
   const $ = s => document.querySelector(s);
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ACC = '#ffb53a'; // couleur d'accent du jeu (tableau de gare)
+
+  /* ══════════ Palettes et hall d'accueil ══════════ */
+  // une cellule = texte cadré sur n caractères ; chaque palette a son délai de retournement
+  function flapCell(text, n, cls, base) {
+    const c = el('div', 'b-cell ' + (cls || ''));
+    [...String(text).toUpperCase().slice(0, n).padEnd(n, ' ')].forEach((ch, k) => {
+      const f = el('span', 'fl', ch === ' ' ? '&nbsp;' : esc(ch));
+      f.style.setProperty('--i', base + k);
+      c.append(f);
+    });
+    return c;
+  }
+  // hall d'accueil : fond sombre dégradé, verrière au trait fin (le tableau et l'horloge portent l'écran)
+  const HALL_SVG = '<svg class="hall-scene" viewBox="0 0 1600 600" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="hWall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a0f14"/><stop offset="1" stop-color="#161e27"/></linearGradient></defs><rect width="1600" height="600" fill="url(#hWall)"/><path d="M0 200Q800 20 1600 200" fill="none" stroke="#2c3744" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>';
+  // horloge à aiguilles (heure locale)
+  function clockEl() {
+    let t = '';
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 6, r1 = i % 3 ? 44 : 38;
+      t += `<line class="tk" x1="${(Math.sin(a) * r1).toFixed(1)}" y1="${(-Math.cos(a) * r1).toFixed(1)}" x2="${(Math.sin(a) * 52).toFixed(1)}" y2="${(-Math.cos(a) * 52).toFixed(1)}"/>`;
+    }
+    return el('div', 'hall-clock', `<svg viewBox="-60 -60 120 120" aria-hidden="true"><circle class="cf" r="56"/>${t}<g id="suHour"><line class="hd" x1="0" y1="8" x2="0" y2="-28"/></g><g id="suMin"><line class="mn" x1="0" y1="10" x2="0" y2="-44"/></g><circle class="pv" r="4"/></svg><span id="suClock">--:--</span>`);
+  }
+  function setClock() {
+    const d = new Date(), h = d.getHours(), m = d.getMinutes();
+    const hh = document.getElementById('suHour'), mm = document.getElementById('suMin'), dg = document.getElementById('suClock');
+    if (hh) hh.setAttribute('transform', `rotate(${((h % 12) + m / 60) * 30})`);
+    if (mm) mm.setAttribute('transform', `rotate(${m * 6})`);
+    if (dg) dg.textContent = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+  }
 
   const st = {
     step: 0, cat: null, loco: null, locoLiv: null, wagon: null, wagonLiv: null, count: 8, cars: [],
@@ -44,74 +75,24 @@ TS.Setup = (function () {
   /* ══════════ Dessin latéral d'un véhicule (aperçu) ══════════ */
   function drawSide(ctx, x, y, s, veh, sel) {
     const w = veh.len * s, h = 3.9 * s;
-    const [c1, c2] = veh.liv;
-    const m = veh.model;
-    const accent = c2 === 'mix' ? '#c0392b' : c2;
     ctx.save();
     ctx.translate(x, y);
-    // bogies
-    ctx.fillStyle = '#1a1b1f';
-    const bog = (bx) => { ctx.fillRect(bx - 1.3 * s, h + 0.15 * s, 2.6 * s, 0.55 * s); ctx.beginPath(); ctx.arc(bx - 0.75 * s, h + 0.8 * s, 0.45 * s, 0, 7); ctx.arc(bx + 0.75 * s, h + 0.8 * s, 0.45 * s, 0, 7); ctx.fill(); };
-    bog(w * 0.16); bog(w * 0.84);
-    const flip = veh.rear;
-    if (flip) { ctx.translate(w, 0); ctx.scale(-1, 1); }
-    const body = (top, col) => { ctx.fillStyle = col; ctx.fillRect(0, top, w, h - top); };
-    if (veh.kind === 'loco') {
-      ctx.fillStyle = c1;
-      ctx.beginPath();
-      if (m === 'tgv') { ctx.moveTo(0, h); ctx.lineTo(0, h * 0.18); ctx.lineTo(w * 0.62, h * 0.1); ctx.quadraticCurveTo(w * 0.97, h * 0.35, w, h); }
-      else if (m === 'r2n' || m === 'agc') { ctx.moveTo(0, h); ctx.lineTo(0, 0.1 * h); ctx.lineTo(w * 0.86, 0.1 * h); ctx.quadraticCurveTo(w, 0.2 * h, w, h); }
-      else if (m === 'bbnez') { ctx.moveTo(0, h); ctx.lineTo(0, 0.12 * h); ctx.lineTo(w * 0.84, 0.12 * h); ctx.lineTo(w, 0.5 * h); ctx.lineTo(w, h); }
-      else { ctx.moveTo(0, h); ctx.lineTo(0, 0.12 * h); ctx.lineTo(w * 0.9, 0.12 * h); ctx.lineTo(w, 0.35 * h); ctx.lineTo(w, h); }
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = accent; ctx.fillRect(0, h * 0.62, w * 0.98, h * 0.14);
-      ctx.fillStyle = '#16202c';
-      if (m === 'tgv') { ctx.beginPath(); ctx.moveTo(w * 0.7, h * 0.18); ctx.lineTo(w * 0.86, h * 0.24); ctx.lineTo(w * 0.9, h * 0.4); ctx.lineTo(w * 0.72, h * 0.36); ctx.fill(); }
-      else ctx.fillRect(w * 0.86, h * 0.2, w * 0.1, h * 0.22);
-      if (veh.trac === 'elec' && m !== 'r2n') { ctx.strokeStyle = '#444'; ctx.lineWidth = Math.max(1, s * 0.12); ctx.beginPath(); ctx.moveTo(w * 0.3, h * 0.08); ctx.lineTo(w * 0.42, -h * 0.25); ctx.lineTo(w * 0.52, h * 0.08); ctx.stroke(); }
-      if (m === 'r2n' || m === 'agc') { ctx.fillStyle = '#1b2733'; for (let i = 0; i < 4; i++) ctx.fillRect(w * (0.1 + i * 0.18), h * 0.28, w * 0.12, h * 0.2); }
-    } else if (['corail', 'vb2n', 'duplex', 'r2nm', 'agcm'].includes(m)) {
-      ctx.fillStyle = c1; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(0, 0.08 * h, w, 0.92 * h, s * 0.6) : ctx.rect(0, 0.08 * h, w, 0.92 * h); ctx.fill();
-      ctx.fillStyle = accent; ctx.fillRect(0, h * 0.7, w, h * 0.1);
-      ctx.fillStyle = '#1b2733';
-      const two = m === 'vb2n' || m === 'duplex' || m === 'r2nm';
-      const n = Math.floor(veh.len / 2.4);
-      for (let i = 1; i < n - 1; i++) {
-        ctx.fillRect(i * w / n + s * 0.2, h * (two ? 0.2 : 0.3), w / n - s * 0.5, h * 0.18);
-        if (two) ctx.fillRect(i * w / n + s * 0.2, h * 0.5, w / n - s * 0.5, h * 0.16);
-      }
-      if (veh.opt === 0 && ['corail', 'vb2n', 'duplex', 'r2nm'].includes(m)) { ctx.fillStyle = '#f2c12e'; ctx.fillRect(w * 0.05, h * 0.12, w * 0.9, h * 0.04); }
-    } else if (m === 'citerne') {
-      ctx.fillStyle = '#2a2b2e'; ctx.fillRect(0, h * 0.78, w, h * 0.12);
-      ctx.fillStyle = c1; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(w * 0.04, h * 0.18, w * 0.92, h * 0.6, h * 0.3) : ctx.rect(w * 0.04, h * 0.18, w * 0.92, h * 0.6); ctx.fill();
-      ctx.fillStyle = accent; ctx.fillRect(w * 0.04, h * 0.44, w * 0.92, h * 0.06);
-    } else if (m === 'conteneur') {
-      ctx.fillStyle = '#3a3c40'; ctx.fillRect(0, h * 0.8, w, h * 0.1);
-      if (veh.opt === 1) {
-        const cols = c2 === 'mix' ? ['#2c5aa0', '#a8322b', '#d9a521', '#3d7a4a', '#7b5d9a', '#5e6d74'] : [c2, c2];
-        const ci = (veh.idx || 0) * 2;
-        ctx.fillStyle = cols[ci % cols.length]; ctx.fillRect(w * 0.03, h * 0.18, w * 0.46, h * 0.62);
-        ctx.fillStyle = cols[(ci + 1) % cols.length]; ctx.fillRect(w * 0.51, h * 0.18, w * 0.46, h * 0.62);
-      }
-    } else if (m === 'tombereau' || m === 'cereales') {
-      ctx.fillStyle = c1; ctx.fillRect(0, h * 0.25, w, h * 0.65);
-      if (m === 'cereales') { ctx.beginPath(); ctx.moveTo(0, h * 0.25); ctx.lineTo(w * 0.5, h * 0.05); ctx.lineTo(w, h * 0.25); ctx.fill(); }
-      ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 1;
-      for (let i = 1; i < 6; i++) { ctx.beginPath(); ctx.moveTo(w * i / 6, h * 0.25); ctx.lineTo(w * i / 6, h * 0.9); ctx.stroke(); }
-      if (m === 'tombereau' && veh.opt === 1) { ctx.fillStyle = '#5b5148'; ctx.beginPath(); ctx.moveTo(w * 0.04, h * 0.25); ctx.quadraticCurveTo(w * 0.5, 0, w * 0.96, h * 0.25); ctx.fill(); }
-    } else if (m === 'couvert') {
-      ctx.fillStyle = c1; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(0, h * 0.05, w, h * 0.85, s) : ctx.rect(0, h * 0.05, w, h * 0.85); ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,.3)'; for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(w * i / 4, h * 0.08); ctx.lineTo(w * i / 4, h * 0.88); ctx.stroke(); }
-    } else if (m === 'autos') {
-      ctx.fillStyle = c1; ctx.fillRect(0, h * 0.85, w, h * 0.06); ctx.fillRect(0, h * 0.42, w, h * 0.05);
-      ctx.fillRect(0, 0, s * 0.4, h * 0.9); ctx.fillRect(w - s * 0.4, 0, s * 0.4, h * 0.9);
-      if (veh.opt === 1) {
-        const cc = ['#e8e8e8', '#b71c1c', '#263238', '#1565c0', '#9e9e9e'];
-        for (let i = 0; i < 5; i++) { ctx.fillStyle = cc[(i + (veh.idx || 0)) % 5]; ctx.fillRect(s * 0.8 + i * w / 5.4, h * 0.28, w / 6.5, h * 0.13); ctx.fillStyle = cc[(i + 2 + (veh.idx || 0)) % 5]; ctx.fillRect(s * 0.8 + i * w / 5.4, h * 0.7, w / 6.5, h * 0.14); }
-      }
-    }
+    if (veh.rear) { ctx.translate(w, 0); ctx.scale(-1, 1); }
+    ctx.lineWidth = Math.max(1, s * 0.08); ctx.lineJoin = 'round';
+    ctx.strokeStyle = sel ? ACC : '#8a94a1';
+    ctx.beginPath();
+    if (veh.kind === 'loco') { ctx.moveTo(0, h); ctx.lineTo(0, h * 0.14); ctx.lineTo(w * 0.84, h * 0.14); ctx.quadraticCurveTo(w, h * 0.2, w, h * 0.55); ctx.lineTo(w, h); }
+    else if (ctx.roundRect) ctx.roundRect(0, h * 0.1, w, h * 0.9, s * 0.6);
+    else ctx.rect(0, h * 0.1, w, h * 0.9);
+    ctx.stroke();
+    if (veh.kind === 'loco') ctx.strokeRect(w * 0.7, h * 0.28, w * 0.12, h * 0.2);
+    else { const n = Math.max(2, Math.floor(veh.len / 2.4)); for (let i = 0; i < n; i++) ctx.strokeRect(i * w / n + s * 0.25, h * 0.28, w / n - s * 0.5, h * 0.2); }
+    [0.16, 0.84].forEach(p => {
+      const bx = w * p;
+      ctx.strokeRect(bx - s * 1.1, h, s * 2.2, s * 0.35);
+      ctx.beginPath(); ctx.arc(bx - s * 0.6, h + s * 0.8, s * 0.38, 0, 7); ctx.arc(bx + s * 0.6, h + s * 0.8, s * 0.38, 0, 7); ctx.stroke();
+    });
     ctx.restore();
-    if (sel) { ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--ui-accent') || '#22c55e'; ctx.lineWidth = 2; ctx.strokeRect(x - 3, y - 6, w + 6, h + 18); }
   }
   TS.drawSide = drawSide;
 
@@ -122,10 +103,11 @@ TS.Setup = (function () {
       li.classList.toggle('on', i === st.step); li.classList.toggle('done', i < st.step);
       li.onclick = () => { if (i < st.step || canGo(i)) { st.step = i; render(); } };
     });
+    $('#setup').classList.toggle('is-home', st.step === 0);
     const b = $('#suBody'); b.innerHTML = ''; b.scrollTop = 0;
     steps[st.step](b);
     $('#suPrev').style.visibility = st.step ? 'visible' : 'hidden';
-    $('#suNext').textContent = st.step === 4 ? 'Prendre le service ▶' : 'Suivant →';
+    $('#suNext').textContent = st.step === 4 ? 'Prendre le service ▶' : st.step === 0 ? 'Jouer' : 'Suivant →';
     updateNav();
   }
   function canGo(i) {
@@ -146,25 +128,38 @@ TS.Setup = (function () {
   }
   const consistCfg = () => ({ loco: st.loco, locoLiv: st.locoLiv, wagon: st.wagon, wagonLiv: st.wagonLiv, count: st.count, cars: st.cars });
 
-  /* 1 — Voyage */
+  /* 1 — Voyage : hall d'accueil, les deux services sont deux lignes du tableau */
   function stepVoyage(b) {
-    b.append(el('h2', 'su-title', 'Quel type de service ?'));
-    const g = el('div', 'grid2');
-    [['pax', 'Voyageurs', 'TGV, Intercités, TER : arrêts en gare, portes, horaire et ponctualité.', '<path d="M6 30V12a6 6 0 0 1 6-6h24a6 6 0 0 1 6 6v18z" /><path d="M10 12h28v9H10z" opacity=".35"/><circle cx="15" cy="26" r="2"/><circle cx="33" cy="26" r="2"/><path d="M10 34l-3 6M38 34l3 6"/>'],
-     ['fret', 'Marchandises', 'Trains lourds jusqu\'à 750 m : citernes, conteneurs, céréales… Freinage long.', '<path d="M4 14h12v14H4zM18 18h12v10H18zM32 16h12v12H32z"/><circle cx="8" cy="31" r="2"/><circle cx="14" cy="31" r="2"/><circle cx="22" cy="31" r="2"/><circle cx="28" cy="31" r="2"/><circle cx="36" cy="31" r="2"/><circle cx="42" cy="31" r="2"/>']]
-      .forEach(([id, t, d, ico]) => {
-        const c = el('button', 'card big' + (st.cat === id ? ' sel' : ''), `<svg viewBox="0 0 48 44" class="ico">${ico}</svg><h3>${t}</h3><p>${d}</p>`);
-        c.onclick = () => { if (st.cat !== id) { st.cat = id; st.loco = null; st.wagon = null; st.cars = []; } save(); render(); };
-        g.append(c);
-      });
-    b.append(g);
-    b.append(el('p', 'note', 'Conseil : la procédure de mise en service complète (batterie, pantographe, disjoncteur, essais de frein, VACMA, KVB…) est guidée par une check-list dans la cabine.'));
+    const hall = el('div', 'hall', HALL_SVG);
+    const top = el('div', 'hall-top');
+    const bd = el('div', 'board hall-board');
+    bd.append(el('div', 'b-title', '<span>Hall des départs</span><small>choisissez votre service</small>'));
+    const hd = el('div', 'b-head');
+    ['Service', 'Départ', 'Voie', 'Statut'].forEach(h => hd.append(el('span', '', h)));
+    bd.append(hd);
+    const SERV = [
+      ['pax', 'VOYAGEURS', 'Intercités, TER, TGV : arrêts en gare, portes, horaire et ponctualité.', '08:14', 3],
+      ['fret', 'MARCHANDISES', 'Trains lourds jusqu’à 750 m : citernes, conteneurs, céréales. Freinage long.', '09:40', 5],
+    ];
+    SERV.forEach(([id, name, desc, hr, voie], r) => {
+      const row = el('div', 'b-row b-pick' + (st.cat === id ? ' sel' : ''));
+      row.setAttribute('role', 'button'); row.tabIndex = 0; row.setAttribute('aria-pressed', String(st.cat === id));
+      row.append(flapCell(name, 13, '', r * 12), flapCell(hr, 5, 'hr', r * 12 + 13), flapCell(voie, 2, '', r * 12 + 18), flapCell('OUVERT', 6, 'ok', r * 12 + 20), el('span', 'b-desc', esc(desc)));
+      const pick = () => { if (st.cat !== id) { st.cat = id; st.loco = null; st.wagon = null; st.cars = []; } save(); render(); };
+      row.onclick = pick;
+      row.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
+      bd.append(row);
+    });
+    top.append(bd, clockEl());
+    hall.append(top);
+    b.append(hall);
+    setClock();
   }
 
   /* 2 — Engin moteur */
   function stepLoco(b) {
     b.append(el('h2', 'su-title', 'Choisissez l\'engin moteur'));
-    const g = el('div', 'grid3');
+    const g = el('div', 'grid3 engines');
     TS.LOCOS.filter(l => l.cat === st.cat).forEach(l => {
       const kind = l.kind === 'loco' ? 'Locomotive' : l.kind === 'tgv' ? 'Rame TGV' : 'Automotrice';
       const c = el('button', 'card loco' + (st.loco === l.id ? ' sel' : ''));
@@ -270,7 +265,7 @@ TS.Setup = (function () {
       cv.width = Math.max(pv.clientWidth - 2, c.len * s + pad * 2); cv.height = 70;
       const ctx = cv.getContext('2d');
       ctx.clearRect(0, 0, cv.width, cv.height);
-      ctx.fillStyle = '#3a3d45'; ctx.fillRect(0, 54, cv.width, 2);
+      ctx.strokeStyle = '#3d4652'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, 54.5); ctx.lineTo(cv.width, 54.5); ctx.stroke(); // voie, trait fin
       hits = [];
       // tête à droite
       c.vehicles.forEach(v => {
@@ -355,20 +350,25 @@ TS.Setup = (function () {
       L.innerHTML = '';
       if (!st.from || !st.to) { side.querySelector('#rTot').innerHTML = ''; return; }
       const lg = legs();
-      let cum = 0;
-      lg.forEach((p, i) => {
-        cum += p.dist;
-        const row = el('label', 'stop' + (i === 0 || i === lg.length - 1 ? ' end' : ''));
-        const fixed = i === 0 || i === lg.length - 1;
-        row.innerHTML = `<input type="checkbox" ${p.stop ? 'checked' : ''} ${fixed ? 'disabled' : ''}><span class="nm">${esc(p.st.n)}</span><span class="km">${Math.round(cum)} km</span><span class="q">${p.st.q} voies · ${p.st.v === 25000 ? '25 kV' : '1,5 kV'}</span>`;
-        if (!fixed) row.querySelector('input').onchange = e => { st.stops[p.st.id] = e.target.checked; save(); list(); draw(); };
-        L.append(row);
-      });
       const L0 = TS.LOCO[st.loco];
       const c = TS.buildConsist(consistCfg());
-      const vAvg = Math.min(c.vmax, L0.kind === 'tgv' && cum > 120 ? 250 : cum > 150 ? 150 : 115) * 0.85;
+      const total = lg.reduce((a, p) => a + p.dist, 0);
+      const vAvg = Math.min(c.vmax, L0.kind === 'tgv' && total > 120 ? 250 : total > 150 ? 150 : 115) * 0.85;
       const nStops = lg.filter((p, i) => p.stop && i && i < lg.length - 1).length;
-      const mins = Math.round(cum / vAvg * 60 + nStops * 3);
+      const mins = Math.round(total / vAvg * 60 + nStops * 3);
+      // tableau de la ligne : destination, heure prévue, voie, retard prévu, distance cumulée
+      let cum = 0, t = st.hour * 3600;
+      lg.forEach((p, i) => {
+        cum += p.dist;
+        if (i) t += p.dist / vAvg * 3600;
+        const row = el('label', 'stop' + (i === 0 || i === lg.length - 1 ? ' end' : ''));
+        row.style.setProperty('--i', i);
+        const fixed = i === 0 || i === lg.length - 1;
+        row.innerHTML = `<input type="checkbox" ${p.stop ? 'checked' : ''} ${fixed ? 'disabled' : ''} aria-label="Arrêt à ${esc(p.st.n)}"><span class="nm">${esc(p.st.n)}</span><span class="hr">${TS.fmtTime(t)}</span><span class="q">Voie ${1 + (i % Math.max(1, p.st.q))}</span><span class="rt">OK</span><span class="km">${Math.round(cum)} km</span>`;
+        if (!fixed) row.querySelector('input').onchange = e => { st.stops[p.st.id] = e.target.checked; save(); list(); draw(); };
+        L.append(row);
+        if (p.stop && i && i < lg.length - 1) t += 180;
+      });
       side.querySelector('#rTot').innerHTML = `<div class="kpi"><b>${Math.round(cum)} km</b><span>Longueur de ligne</span></div><div class="kpi"><b>${nStops}</b><span>Arrêts intermédiaires</span></div><div class="kpi"><b>≈ ${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, '0')}</b><span>Durée en temps réel ×1</span></div>`;
     }
     // carte
@@ -389,7 +389,7 @@ TS.Setup = (function () {
       ctx.closePath();
       ctx.fillStyle = 'rgba(255,255,255,.035)'; ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 1.2; ctx.stroke();
-      const acc = getComputedStyle(document.documentElement).getPropertyValue('--ui-accent').trim() || '#22c55e';
+      const acc = ACC;
       if (st.from && st.to) {
         const lg = legs();
         ctx.strokeStyle = acc; ctx.lineWidth = 3; ctx.lineJoin = 'round';
@@ -404,7 +404,7 @@ TS.Setup = (function () {
         ctx.fillStyle = isEnd ? acc : onRoute.has(S.id) ? (st.stops[S.id] ? '#f2f2f2' : '#8892a4') : 'rgba(255,255,255,.35)';
         ctx.fill();
         if (isEnd || onRoute.has(S.id) || S.q >= 8) {
-          ctx.font = (isEnd ? '600 12px ' : '11px ') + 'Inter, sans-serif';
+          ctx.font = (isEnd ? '600 14px ' : '13px ') + "'Barlow Condensed', sans-serif";
           ctx.fillStyle = isEnd ? '#fff' : 'rgba(226,232,240,.7)';
           ctx.fillText(S.n.replace(/-(Gare-de-|Ville|Saint-Jean|Part-Dieu|Matabiau|Saint-Charles|Flandres|Saint-Roch).*$/, ''), x + 7, y + 4);
         }
@@ -472,6 +472,14 @@ TS.Setup = (function () {
   function init() {
     $('#suPrev').onclick = () => { if (st.step) { st.step--; render(); } };
     $('#suNext').onclick = () => { if (st.step === 4) start(); else if (canGo(st.step + 1)) { st.step++; render(); } };
+    $('#suSet').onclick = () => TS.Cab.settings();
+    setInterval(setClock, 10000);
+    // titre du chargement en palettes (la lettre par palette, le reste est le texte du loader)
+    const splitTitle = () => {
+      const lh = document.querySelector('#game-loader h1');
+      if (lh && !lh.querySelector('.fl')) { const t = lh.textContent; lh.textContent = ''; [...t].forEach((ch, k) => { const f = el('span', 'fl', ch === ' ' ? '&nbsp;' : esc(ch)); f.style.setProperty('--i', k); lh.append(f); }); }
+    };
+    splitTitle(); addEventListener('load', splitTitle); // le loader peut être ajouté après ce script
     render();
     window.GameLoader.ready();
   }

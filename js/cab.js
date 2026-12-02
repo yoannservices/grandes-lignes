@@ -254,7 +254,8 @@ TS.Cab = (function () {
     const btns = el('div', ''); btns.style.cssText = 'display:grid;gap:6px;';
     const bv = el('button', 'hudbtn', 'Vue (C)'); bv.onclick = () => TS.Main.toggleView();
     const bh = el('button', 'hudbtn', 'Pupitre (H)'); bh.onclick = () => $('#game').classList.toggle('nopup');
-    btns.append(bv, bh);
+    const bp = el('button', 'hudbtn', 'Pause (Échap)'); bp.onclick = () => C.pause();
+    btns.append(bv, bh, bp);
     r.append(as, btns);
     h.append(l, r);
   }
@@ -605,8 +606,9 @@ TS.Cab = (function () {
 
   function pauseModal() {
     openModal(`<h3>Pause</h3><p class="sub">${esc(cfg.number)} · ${esc(R.stations[0].name)} → ${esc(R.stations[R.stations.length - 1].name)}</p>
-      <div class="md-actions" style="justify-content:flex-start"><button class="btn primary" id="pr">Reprendre</button><button class="btn" id="pd">Documents</button><button class="btn" id="pq">Changer de service</button></div>`, b => {
+      <div class="md-actions" style="justify-content:flex-start"><button class="btn primary" id="pr">Continuer</button><button class="btn" id="pd">Documents</button><button class="btn" id="ps">Réglages</button><button class="btn" id="pq">Changer de service</button></div>`, b => {
       b.querySelector('#pr').onclick = closeModal;
+      b.querySelector('#ps').onclick = () => C.settings(pauseModal);
       b.querySelector('#pd').onclick = () => docsModal();
       b.querySelector('#pq').onclick = () => { closeModal(); TS.Main.quit(); };
     });
@@ -614,14 +616,40 @@ TS.Cab = (function () {
   C.pause = pauseModal;
   window.__pauseGame = pauseModal; // bouton pause commun (assets/site.js)
 
+  /* Réglages : même objet Q que la qualité graphique (assets/quality.js), depuis l'accueil et la pause */
+  C.settings = function (back) {
+    import(new URL('../../assets/quality.js', document.baseURI).href).then(m => {
+      const Q = m.Q;
+      const opt = (key, list, cur) => '<div class="seg-b">' + list.map(([v, n]) => '<button type="button" class="' + (String(cur) === String(v) ? 'on' : '') + '" data-k="' + key + '" data-v="' + v + '">' + n + '</button>').join('') + '</div>';
+      const draw = () => {
+        openModal(`<h3>Réglages</h3><p class="sub">Qualité graphique et affichage. Réglages gardés sur cet appareil.</p>
+          <div class="set-row"><span>Qualité graphique</span>${opt('mode', [['auto', 'Auto'], ['haut', 'Haut'], ['moyen', 'Moyen'], ['bas', 'Bas']], Q.mode)}</div>
+          <div class="set-row"><span>Ombres</span>${opt('shadows', [[1, 'Oui'], [0, 'Non']], +Q.shadows)}</div>
+          <div class="set-row"><span>Distance d'affichage</span>${opt('dist', [['court', 'Courte'], ['normal', 'Normale'], ['long', 'Longue']], Q.dist)}</div>
+          <div class="set-row"><span>Petits objets lointains</span>${opt('small', [[1, 'Oui'], [0, 'Non']], +Q.small)}</div>
+          <div class="set-row"><span>Images par seconde</span>${opt('fps30', [[0, '60'], [1, '30']], +Q.fps30)}</div>
+          <p class="set-note">Auto s'adapte aux images par seconde. Haut garde les ombres les plus nettes et les bâtiments détaillés.</p>
+          <div class="md-actions"><button class="btn primary" id="sx">${back ? 'Retour' : 'Fermer'}</button></div>`, b => {
+          b.querySelectorAll('button[data-k]').forEach(bt => bt.onclick = () => {
+            const k = bt.dataset.k, v = bt.dataset.v;
+            if (k === 'mode' || k === 'dist') Q[k] = v; else if (k === 'shadows' || k === 'small') Q[k] = v === '1'; else Q.fps30 = v === '1';
+            m.save(); dispatchEvent(new CustomEvent('gamesettings', { detail: { ...Q } })); draw();
+          });
+          b.querySelector('#sx').onclick = () => (back ? back() : closeModal());
+        });
+      };
+      draw();
+    }).catch(() => openModal('<h3>Réglages</h3><p class="err">Réglages indisponibles sur ce navigateur.</p><div class="md-actions"><button class="btn primary" id="sx">Fermer</button></div>', b => { b.querySelector('#sx').onclick = closeModal; }));
+  };
+
   C.report = function () {
     const P = TS.Sim.P;
     const note = TS.clamp(Math.round(P.score / 50 * 10) / 10, 0, 20);
     const arr = P.stats.stops.filter(s => s.kind === 'arr');
     modal.dataset.lock = '1';
-    openModal(`<div class="report"><h3>Fin de service</h3><p class="sub">${esc(cfg.number)} · arrivée à ${esc(R.stations[R.stations.length - 1].name)} à ${TS.fmtTime(TS.Sim.time)}</p>
+    openModal(`<div class="report bulletin"><h3>Bulletin de conduite</h3><p class="sub">${esc(cfg.number)} · arrivée à ${esc(R.stations[R.stations.length - 1].name)} à ${TS.fmtTime(TS.Sim.time)}</p>
       <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap"><div class="big">${String(note).replace('.', ',')}/20</div>
-      <div class="infos"><div class="kpi"><b>${(P.stats.dist / 1000).toFixed(1).replace('.', ',')} km</b><span>Parcourus</span></div><div class="kpi"><b>${Math.round(P.stats.maxV)} km/h</b><span>V max</span></div><div class="kpi"><b>${P.stats.fu}</b><span>Freinages d'urgence</span></div><div class="kpi"><b>${arr.length}</b><span>Arrêts</span></div></div></div>
+      <div class="infos"><div class="stamp">${note >= 10 ? 'Service validé' : 'Service à reprendre'}</div><div class="kpi"><b>${(P.stats.dist / 1000).toFixed(1).replace('.', ',')} km</b><span>Parcourus</span></div><div class="kpi"><b>${Math.round(P.stats.maxV)} km/h</b><span>V max</span></div><div class="kpi"><b>${P.stats.fu}</b><span>Freinages d'urgence</span></div><div class="kpi"><b>${arr.length}</b><span>Arrêts</span></div></div></div>
       <table class="doc"><tr><th>Gare</th><th>Écart horaire</th><th>Précision</th></tr>${arr.map(s => `<tr><td>${esc(s.name)}</td><td class="m">${s.delay > 0 ? '+' : ''}${Math.round(s.delay / 60)} min</td><td class="m">${s.prec.toFixed(1)} m</td></tr>`).join('')}</table>
       <ul>${P.log.map(l => `<li class="${l.pts < 0 ? 'neg' : 'pos'}">${esc(l.txt)} (${l.pts > 0 ? '+' : ''}${l.pts})</li>`).join('')}</ul></div>
       <div class="md-actions"><button class="btn" id="rq">Nouveau service</button><button class="btn primary" id="rr">Rejouer ce trajet</button></div>`, b => {

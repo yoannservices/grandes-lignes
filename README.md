@@ -1,4 +1,6 @@
-# Rail Express
+# Grandes Lignes
+
+*Ancien nom : Rail Express.*
 
 Simulateur de conduite ferroviaire 3D : composez votre train, choisissez un itinéraire entre de vraies gares françaises et conduisez avec signalisation BAL/TVM, KVB, VACMA et procédures de mise en service.
 
@@ -14,13 +16,13 @@ Simulateur de conduite ferroviaire 3D : composez votre train, choisissez un itin
 
 ## Lancer en local
 
-Aucune installation : ouvrez `index.html` dans un navigateur, ou servez le dossier :
+Aucune installation : ouvrez `index.html` dans un navigateur, ou servez le dossier `web/` :
 
 ```bash
-python -m http.server 8000
+npx --yes http-server . -p 5180 -c-1 -o
 ```
 
-puis allez sur http://localhost:8000 (dans le dossier `web/` de Mes Projets : http://localhost:8000/loisirs/rail-express/).
+puis http://localhost:5180/loisirs/rail-express/
 
 ## Structure
 
@@ -55,6 +57,7 @@ Résumé de ce que fait le code, tenu à jour à chaque modification : le lire s
   - le reste est procédural.
 - **Vues (C ou bouton « Vue (C) »)** : `M.toggleView` bascule cabine / extérieure (glisser pour tourner, molette pour zoomer).
 - **Sauvegarde** : composition du train `train:setup`.
+- **DA** (passe 2, 2026-12-02, « Grandes Lignes ») : accueil = hall sombre (`HALL_SVG` : dégradé et verrière au trait fin), tableau des départs à palettes où chaque service est une ligne cliquable (`stepVoyage`, `.hall-board`), horloge à aiguilles (`clockEl`) ; palettes `.fl` (retournement CSS) ; itinéraire = tableau des arrêts ; vignettes et engins = profil technique au trait fin (`drawSide`) ; bilan = bulletin de conduite sans rotation (`.report.bulletin`, `C.report` dans `js/cab.js`) ; HUD = pupitre. Polices : Barlow Condensed et Share Tech Mono, interface 14 px minimum. Réglages (`C.settings`) : même `Q` que `assets/quality.js`, accueil et pause. Ancien nom : Rail Express. Pas testé dans un navigateur.
 
 ## Crédits des modèles 3D
 
