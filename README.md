@@ -4,7 +4,7 @@
 
 Simulateur de conduite ferroviaire 3D : composez votre train, choisissez un itinéraire entre de vraies gares françaises et conduisez avec signalisation BAL/TVM, KVB, VACMA et procédures de mise en service.
 
-**▶ Démo en ligne : [https://yoannservices.github.io/rail-express/](https://yoannservices.github.io/rail-express/)**
+**▶ Démo en ligne : [https://yoannservices.github.io/grandes-lignes/](https://yoannservices.github.io/grandes-lignes/)**
 
 ## Fonctionnalités
 
@@ -22,7 +22,7 @@ Aucune installation : ouvrez `index.html` dans un navigateur, ou servez le dossi
 npx --yes http-server . -p 5180 -c-1 -o
 ```
 
-puis http://localhost:5180/loisirs/rail-express/
+puis http://localhost:5180/loisirs/grandes-lignes/
 
 ## Structure
 
