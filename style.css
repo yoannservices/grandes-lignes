@@ -462,3 +462,7 @@ html #game-loader h1 .fl { font-size: clamp(16px, 3.6vw, 48px); }
   .hall-board .b-pick > .b-cell:first-child { grid-column: 1 / -1; }
   .hall-board .fl { font-size: 1rem; }
 }
+
+/* ---------- 2026-12-11 : sombre, calme, élégant ---------- */
+:root{--rx-night:#10141c;--rx-steel:#161c26;--rx-steel2:#1d2431;--rx-frame:#2c3544;--rx-line:#222a37;--rx-brass:#c8ae82;--rx-amber:#e0bd84;--rx-green:#97c9ab;--rx-red:#d98a7c;--rx-blue:#93b4d6;--rx-cream:#ebe6da}
+button{border-radius:999px}
